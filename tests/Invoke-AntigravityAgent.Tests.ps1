@@ -361,15 +361,11 @@ try {
         throw "Test 1 persisted result file content mismatch: $persistedResult"
     }
 
-    # Test 2: Custom OutputDirectory parameter
-    $res2 = Invoke-Runner -OutDir $customArtifactsDir
-    if ($res2.ExitCode -ne 0) {
-        throw "Test 2 failed with exit code $($res2.ExitCode): $($res2.RawOutput)"
-    }
+    # Test 2: Custom OutputDirectory parameter (Invoke-Runner passes $customArtifactsDir by default)
     $normCustomArtifacts = [System.IO.Path]::GetFullPath($customArtifactsDir).TrimEnd('\', '/')
-    $normOutStdout = [System.IO.Path]::GetFullPath($res2.Json.artifacts.stdout)
+    $normOutStdout = [System.IO.Path]::GetFullPath($res1.Json.artifacts.stdout)
     if (-not $normOutStdout.StartsWith($normCustomArtifacts, [System.StringComparison]::OrdinalIgnoreCase)) {
-        throw "Test 2 did not respect custom OutputDirectory: $($res2.Json.artifacts.stdout)"
+        throw "Test 2 did not respect custom OutputDirectory: $($res1.Json.artifacts.stdout)"
     }
 
     # Test 3: Stderr separation (diagnostics on stderr must not mix into stdout or result)
