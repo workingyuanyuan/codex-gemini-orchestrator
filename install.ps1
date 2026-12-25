@@ -52,82 +52,31 @@ if (-not (Test-Path -LiteralPath $sourceCandidate -PathType Container)) {
 }
 
 $sourceRoot = Resolve-Path -LiteralPath $sourceCandidate -ErrorAction Stop
-$sourceParent = Split-Path -Parent $sourceRoot.Path
-if (-not $sourceParent.Equals($versionsRoot.Path, [StringComparison]::OrdinalIgnoreCase)) {
-    throw "Version '$Version' does not resolve to a direct child of the versions directory."
-}
 
-$agentSourceDirectory = Join-Path $sourceRoot.Path 'agents'
 $scriptSourceDirectory = Join-Path $sourceRoot.Path 'scripts'
 
 if (-not (Test-Path -LiteralPath $scriptSourceDirectory -PathType Container)) {
     throw "Version '$Version' is incomplete; scripts directory is missing."
 }
-
-$agentFiles = @(
-    if (Test-Path -LiteralPath $agentSourceDirectory -PathType Container) {
-        Get-ChildItem -LiteralPath $agentSourceDirectory -File -Filter '*.toml' | Sort-Object Name
-    }
-)
-$scriptFiles = @(Get-ChildItem -LiteralPath $scriptSourceDirectory -File -Filter '*.ps1' | Sort-Object Name)
-
-if ($scriptFiles.Count -eq 0) {
+if (-not (Get-ChildItem -LiteralPath $scriptSourceDirectory -File -Filter '*.ps1')) {
     throw "Version '$Version' contains no PowerShell scripts."
 }
 
-$skillSourceDirectory = Join-Path $sourceRoot.Path 'skills'
-$skillFiles = @()
-if (Test-Path -LiteralPath $skillSourceDirectory -PathType Container) {
-    $skillFiles = @(
-        Get-ChildItem -LiteralPath $skillSourceDirectory -File -Recurse |
-            Sort-Object FullName
-    )
-}
-
-$sourceFiles = @()
-
-foreach ($sourceFile in $agentFiles) {
-    $sourceFiles += [pscustomobject]@{
-        Source = $sourceFile.FullName
-        DestinationDirectory = Join-Path $DestinationRoot 'agents'
-        DestinationName = $sourceFile.Name
+$sourceFiles = @(
+    foreach ($folder in 'agents', 'scripts', 'skills') {
+        $sourceDirectory = Join-Path $sourceRoot.Path $folder
+        if (Test-Path -LiteralPath $sourceDirectory -PathType Container) {
+            foreach ($sourceFile in Get-ChildItem -LiteralPath $sourceDirectory -File -Recurse | Sort-Object FullName) {
+                $destination = Join-Path $DestinationRoot ([IO.Path]::GetRelativePath($sourceRoot.Path, $sourceFile.FullName))
+                [pscustomobject]@{
+                    Source = $sourceFile.FullName
+                    DestinationDirectory = Split-Path -Parent $destination
+                    Destination = $destination
+                }
+            }
+        }
     }
-}
-
-foreach ($sourceFile in $scriptFiles) {
-    $sourceFiles += [pscustomobject]@{
-        Source = $sourceFile.FullName
-        DestinationDirectory = Join-Path $DestinationRoot 'scripts'
-        DestinationName = $sourceFile.Name
-    }
-}
-
-$skillsRoot = Join-Path $DestinationRoot 'skills'
-foreach ($sourceFile in $skillFiles) {
-    $relativePath = [IO.Path]::GetRelativePath($skillSourceDirectory, $sourceFile.FullName)
-    $relativeDirectory = Split-Path -Parent $relativePath
-    $destinationDirectory = if ([string]::IsNullOrEmpty($relativeDirectory)) {
-        $skillsRoot
-    }
-    else {
-        Join-Path $skillsRoot $relativeDirectory
-    }
-
-    $sourceFiles += [pscustomobject]@{
-        Source = $sourceFile.FullName
-        DestinationDirectory = $destinationDirectory
-        DestinationName = $sourceFile.Name
-    }
-}
-
-foreach ($file in $sourceFiles) {
-    if (-not (Test-Path -LiteralPath $file.Source -PathType Leaf)) {
-        throw "Version '$Version' is incomplete; required file is missing: $($file.Source)"
-    }
-    $file | Add-Member -NotePropertyName Destination -NotePropertyValue (
-        Join-Path $file.DestinationDirectory $file.DestinationName
-    )
-}
+)
 
 $collisions = @($sourceFiles | Where-Object { Test-Path -LiteralPath $_.Destination })
 if ($collisions.Count -gt 0 -and -not $Force) {
