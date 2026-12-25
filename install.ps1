@@ -52,10 +52,6 @@ if (-not (Test-Path -LiteralPath $sourceCandidate -PathType Container)) {
 }
 
 $sourceRoot = Resolve-Path -LiteralPath $sourceCandidate -ErrorAction Stop
-$sourceParent = Split-Path -Parent $sourceRoot.Path
-if (-not $sourceParent.Equals($versionsRoot.Path, [StringComparison]::OrdinalIgnoreCase)) {
-    throw "Version '$Version' does not resolve to a direct child of the versions directory."
-}
 
 $agentSourceDirectory = Join-Path $sourceRoot.Path 'agents'
 $scriptSourceDirectory = Join-Path $sourceRoot.Path 'scripts'
