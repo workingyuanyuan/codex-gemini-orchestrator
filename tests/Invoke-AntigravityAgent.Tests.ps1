@@ -111,15 +111,6 @@ class MockAgy
             }
         }
         if (mode == "large-stderr") Console.Error.WriteLine(new string('D', 131072));
-        string sleepMsStr = Environment.GetEnvironmentVariable("AGY_SLEEP_MS");
-        if (!string.IsNullOrEmpty(sleepMsStr))
-        {
-            int sleepMs;
-            if (int.TryParse(sleepMsStr, out sleepMs) && sleepMs > 0)
-            {
-                Thread.Sleep(sleepMs);
-            }
-        }
 
         if (mode == "timeout")
         {
@@ -282,7 +273,6 @@ function Invoke-Runner {
 $previousPath = $env:PATH
 $previousArgumentsFile = $env:AGY_ARGUMENTS_FILE
 $previousTestMode = $env:AGY_TEST_MODE
-$previousSleepMs = $env:AGY_SLEEP_MS
 $previousAssumeDifferentOwner = $env:GIT_TEST_ASSUME_DIFFERENT_OWNER
 $previousTestEnvironment = @{}
 foreach ($key in @('GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0', 'AGY_ENV_FILE', 'AGY_ARTIFACT_ROOT')) {
@@ -666,7 +656,6 @@ finally {
     $env:PATH = $previousPath
     $env:AGY_ARGUMENTS_FILE = $previousArgumentsFile
     $env:AGY_TEST_MODE = $previousTestMode
-    $env:AGY_SLEEP_MS = $previousSleepMs
     $env:GIT_TEST_ASSUME_DIFFERENT_OWNER = $previousAssumeDifferentOwner
     foreach ($key in $previousTestEnvironment.Keys) { [Environment]::SetEnvironmentVariable($key, $previousTestEnvironment[$key]) }
 
