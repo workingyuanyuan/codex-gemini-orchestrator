@@ -270,6 +270,20 @@ function Invoke-Runner {
     }
 }
 
+function Assert-Rejected {
+    param([string]$Test, $Run, [string]$ErrorPattern, [switch]$AgyNotStarted)
+
+    if ($Run.ExitCode -ne 1) {
+        throw "Test $Test expected exit code 1 (got $($Run.ExitCode)). Output: $($Run.RawOutput)"
+    }
+    if ($Run.Json.status -cne 'error' -or $Run.Json.error -notlike $ErrorPattern) {
+        throw "Test $Test expected an error like '$ErrorPattern': $($Run.RawOutput)"
+    }
+    if ($AgyNotStarted -and (Test-Path -LiteralPath $argumentsFile)) {
+        throw "Test $Test agy was invoked despite the rejection!"
+    }
+}
+
 $previousPath = $env:PATH
 $previousArgumentsFile = $env:AGY_ARGUMENTS_FILE
 $previousTestMode = $env:AGY_TEST_MODE
@@ -429,22 +443,12 @@ try {
     # Test 7: Malformed JSON output handling (exit 1, error status)
     $env:AGY_TEST_MODE = 'malformed-json'
     $res7 = Invoke-Runner
-    if ($res7.ExitCode -ne 1) {
-        throw "Test 7 expected exit code 1 for malformed output (got $($res7.ExitCode)). Output: $($res7.RawOutput)"
-    }
-    if ($res7.Json.status -cne 'error' -or $res7.Json.error -notlike '*malformed*') {
-        throw "Test 7 envelope mismatch: $($res7.RawOutput)"
-    }
+    Assert-Rejected -Test '7' -Run $res7 -ErrorPattern '*malformed*'
 
     # Test 8: Non-SUCCESS status in envelope (exit 1, error status, bounded error preserved)
     $env:AGY_TEST_MODE = 'non-success-status'
     $res8 = Invoke-Runner
-    if ($res8.ExitCode -ne 1) {
-        throw "Test 8 expected exit code 1 for non-SUCCESS status (got $($res8.ExitCode)). Output: $($res8.RawOutput)"
-    }
-    if ($res8.Json.status -cne 'error' -or $res8.Json.error -notlike '*Model quota exceeded*') {
-        throw "Test 8 envelope mismatch: $($res8.RawOutput)"
-    }
+    Assert-Rejected -Test '8' -Run $res8 -ErrorPattern '*Model quota exceeded*'
     if ($res8.Json.conversation_id -cne 'conv-err') {
         throw "Test 8 did not preserve conversation_id: $($res8.RawOutput)"
     }
@@ -452,22 +456,12 @@ try {
     # Test 9: Empty response string failure (exit 1, error status)
     $env:AGY_TEST_MODE = 'empty-response'
     $res9 = Invoke-Runner
-    if ($res9.ExitCode -ne 1) {
-        throw "Test 9 expected exit code 1 for empty response (got $($res9.ExitCode)). Output: $($res9.RawOutput)"
-    }
-    if ($res9.Json.status -cne 'error' -or $res9.Json.error -notlike '*empty or blank*') {
-        throw "Test 9 envelope mismatch: $($res9.RawOutput)"
-    }
+    Assert-Rejected -Test '9' -Run $res9 -ErrorPattern '*empty or blank*'
 
     # Test 10: Headless permission failure (jetski false-success detection)
     $env:AGY_TEST_MODE = 'headless-permission'
     $res10 = Invoke-Runner
-    if ($res10.ExitCode -ne 1) {
-        throw "Test 10 expected exit code 1 for headless permission false-success (got $($res10.ExitCode)). Output: $($res10.RawOutput)"
-    }
-    if ($res10.Json.status -cne 'error' -or $res10.Json.error -notlike '*false-success*') {
-        throw "Test 10 envelope mismatch: $($res10.RawOutput)"
-    }
+    Assert-Rejected -Test '10' -Run $res10 -ErrorPattern '*false-success*'
 
     # Reset test mode for preflight tests
     $env:AGY_TEST_MODE = 'success'
@@ -475,15 +469,7 @@ try {
     # Test 11: Reject primary checkout without agy invocation
     Remove-Item -LiteralPath $argumentsFile -ErrorAction SilentlyContinue
     $res11 = Invoke-Runner -WorkDir $primaryRepo
-    if ($res11.ExitCode -ne 1) {
-        throw "Test 11 expected exit code 1 for primary checkout (got $($res11.ExitCode)). Output: $($res11.RawOutput)"
-    }
-    if ($res11.Json.status -cne 'error' -or $res11.Json.error -notlike '*primary Git checkout*') {
-        throw "Test 11 expected primary checkout rejection: $($res11.RawOutput)"
-    }
-    if (Test-Path -LiteralPath $argumentsFile) {
-        throw 'Test 11 agy was invoked despite primary checkout rejection!'
-    }
+    Assert-Rejected -Test '11' -Run $res11 -ErrorPattern '*primary Git checkout*' -AgyNotStarted
 
     # Test 12: Reject dirty worktree without agy invocation
     $dirtyFilePath = Join-Path $linkedWorktree 'dirty-untracked.txt'
@@ -491,15 +477,7 @@ try {
     try {
         Remove-Item -LiteralPath $argumentsFile -ErrorAction SilentlyContinue
         $res12 = Invoke-Runner
-        if ($res12.ExitCode -ne 1) {
-            throw "Test 12 expected exit code 1 for dirty worktree (got $($res12.ExitCode)). Output: $($res12.RawOutput)"
-        }
-        if ($res12.Json.status -cne 'error' -or $res12.Json.error -notlike '*dirty*') {
-            throw "Test 12 expected dirty worktree error: $($res12.RawOutput)"
-        }
-        if (Test-Path -LiteralPath $argumentsFile) {
-            throw 'Test 12 agy was invoked despite dirty worktree rejection!'
-        }
+        Assert-Rejected -Test '12' -Run $res12 -ErrorPattern '*dirty*' -AgyNotStarted
     }
     finally {
         Remove-Item -LiteralPath $dirtyFilePath -Force -ErrorAction SilentlyContinue
@@ -511,15 +489,7 @@ try {
     try {
         Remove-Item -LiteralPath $argumentsFile -ErrorAction SilentlyContinue
         $res13 = Invoke-Runner -Prompt $insidePromptPath
-        if ($res13.ExitCode -ne 1) {
-            throw "Test 13 expected exit code 1 for contract inside worktree (got $($res13.ExitCode)). Output: $($res13.RawOutput)"
-        }
-        if ($res13.Json.status -cne 'error' -or $res13.Json.error -notlike '*outside*') {
-            throw "Test 13 expected contract outside worktree error: $($res13.RawOutput)"
-        }
-        if (Test-Path -LiteralPath $argumentsFile) {
-            throw 'Test 13 agy was invoked despite contract-inside rejection!'
-        }
+        Assert-Rejected -Test '13' -Run $res13 -ErrorPattern '*outside*' -AgyNotStarted
     }
     finally {
         Remove-Item -LiteralPath $insidePromptPath -Force -ErrorAction SilentlyContinue
@@ -530,42 +500,18 @@ try {
     [System.IO.File]::WriteAllBytes($invalidUtf8Path, [byte[]]@(0xC0, 0xAF))
     Remove-Item -LiteralPath $argumentsFile -ErrorAction SilentlyContinue
     $res14a = Invoke-Runner -Prompt $invalidUtf8Path
-    if ($res14a.ExitCode -ne 1) {
-        throw "Test 14a expected exit code 1 for invalid UTF-8 (got $($res14a.ExitCode)). Output: $($res14a.RawOutput)"
-    }
-    if ($res14a.Json.status -cne 'error' -or $res14a.Json.error -notlike '*valid UTF-8*') {
-        throw "Test 14a expected valid UTF-8 error: $($res14a.RawOutput)"
-    }
-    if (Test-Path -LiteralPath $argumentsFile) {
-        throw 'Test 14a agy was invoked despite invalid UTF-8 rejection!'
-    }
+    Assert-Rejected -Test '14a' -Run $res14a -ErrorPattern '*valid UTF-8*' -AgyNotStarted
 
     $emptyPromptPath = Join-Path $contractsDir 'empty-prompt.txt'
     [System.IO.File]::WriteAllBytes($emptyPromptPath, [byte[]]@())
     Remove-Item -LiteralPath $argumentsFile -ErrorAction SilentlyContinue
     $res14b = Invoke-Runner -Prompt $emptyPromptPath
-    if ($res14b.ExitCode -ne 1) {
-        throw "Test 14b expected exit code 1 for empty prompt (got $($res14b.ExitCode)). Output: $($res14b.RawOutput)"
-    }
-    if ($res14b.Json.status -cne 'error' -or $res14b.Json.error -notlike '*empty*') {
-        throw "Test 14b expected empty prompt error: $($res14b.RawOutput)"
-    }
-    if (Test-Path -LiteralPath $argumentsFile) {
-        throw 'Test 14b agy was invoked despite empty prompt rejection!'
-    }
+    Assert-Rejected -Test '14b' -Run $res14b -ErrorPattern '*empty*' -AgyNotStarted
 
     # Test 15: Require AutoApprove switch for headless execution
     Remove-Item -LiteralPath $argumentsFile -ErrorAction SilentlyContinue
     $res15 = Invoke-Runner -NoAutoApprove
-    if ($res15.ExitCode -ne 1) {
-        throw "Test 15 expected exit code 1 when AutoApprove is omitted (got $($res15.ExitCode)). Output: $($res15.RawOutput)"
-    }
-    if ($res15.Json.status -cne 'error' -or $res15.Json.error -notlike '*AutoApprove*') {
-        throw "Test 15 expected AutoApprove error: $($res15.RawOutput)"
-    }
-    if (Test-Path -LiteralPath $argumentsFile) {
-        throw 'Test 15 agy was invoked despite missing AutoApprove!'
-    }
+    Assert-Rejected -Test '15' -Run $res15 -ErrorPattern '*AutoApprove*' -AgyNotStarted
 
     # Test 16: Scoped child Git config preservation & global config leak avoidance
     $globalSafeBefore = @(& git config --global --get-all safe.directory 2>$null)
